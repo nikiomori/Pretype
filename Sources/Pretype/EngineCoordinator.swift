@@ -113,3 +113,65 @@ final class EngineCoordinator {
         return engine
     }
 }
+
+/// Owns only the override. The shared text engine belongs to its coordinator:
+/// never rebuild or unload it just because the translation choice changed.
+@MainActor
+final class DictationTranslationModels {
+    private enum Source: Equatable {
+        case apple, mlx(String), api(APIConfig)
+    }
+    private var cached: (source: Source, engine: CompletionEngine)?
+
+    func translate(_ text: String, sharing shared: CompletionEngine) async throws -> String? {
+        let id = Settings.dictationTranslationModel
+        let source: Source
+        switch id {
+        case "":
+            reset()
+            return try await shared.translateToEnglish(text)
+        case ModelCatalog.appleIntelligenceID:
+            if shared is FoundationModelsEngine {
+                reset()
+                return try await shared.translateToEnglish(text)
+            }
+            source = .apple
+        case Settings.translationAPIID:
+            var config = Settings.apiText
+            let model = Settings.dictationTranslationAPIModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            // The ChatGPT subscription authorizes the account's selected model.
+            if config.provider != "chatgpt", !model.isEmpty { config.model = model }
+            source = .api(config)
+        default:
+            guard ModelCatalog.translationModelIDs.contains(id), ModelStorage.localSnapshot(for: id) != nil else {
+                // A removed local model must not silently route speech to a hosted one.
+                reset()
+                return nil
+            }
+            if let mlx = shared as? MLXEngine, mlx.hasResidentTranslationModel(id) {
+                reset()
+                return try await mlx.translateToEnglish(text, usingResidentModel: id)
+            }
+            source = .mlx(id)
+        }
+        if let cached, cached.source == source { return try await cached.engine.translateToEnglish(text) }
+        reset()
+        let engine: CompletionEngine
+        switch source {
+        case .apple: engine = FoundationModelsEngine()
+        case .api(let config): engine = CloudEngine(config)
+        case .mlx(let id): engine = MLXEngine(translationModelID: id)
+        }
+        cached = (source, engine)
+        return try await engine.translateToEnglish(text)
+    }
+
+    func apiKeyChanged() {
+        if case .api? = cached?.source { reset() }
+    }
+
+    func reset() {
+        cached?.engine.shutdown()
+        cached = nil
+    }
+}

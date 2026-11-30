@@ -175,10 +175,13 @@ extension MLXEngine {
     /// The target model alone — the VLM build when `vlm` — by the first of
     /// its `routes` that works, and which one it was.
     static func loadModel(repo: String, vlm: Bool, tokenizers: TokenizerCache, blueprints: Blueprints,
-                          ple: HostPLE.Policy = .live, downloader: (any Downloader)? = nil,
+                          requiresLocalSnapshot: Bool = false, ple: HostPLE.Policy = .live, downloader: (any Downloader)? = nil,
                           progressHandler: @escaping @Sendable (Progress) -> Void) async throws
         -> (container: ModelContainer, route: Route) {
         let snapshot = ModelStorage.cacheDirectory(repo: repo).flatMap(ModelStorage.localSnapshot(at:))
+        // An explicit dictation model is chosen from installed weights. If
+        // they disappeared since that choice, never fall back to a Hub load.
+        if requiresLocalSnapshot, snapshot == nil { throw EngineNotReady() }
         let blueprint = await blueprints.mutate({ $0.removeValue(forKey: repo) })?.value
         let drawnFrom: URL? = if case .directory(let directory)? = blueprint?.configuration.id { directory } else { nil }
         let plan = routes(vlm: vlm, snapshot: snapshot, blueprint: blueprint.flatMap { b in drawnFrom.map { (b.vlm, $0) } },

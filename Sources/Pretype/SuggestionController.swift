@@ -29,6 +29,7 @@ final class SuggestionController {
     /// The active completion engine, owned by `engineCoordinator`. Read-only here;
     /// model/style/gate changes flow through the coordinator's methods.
     var engine: CompletionEngine { env.engine ?? engineCoordinator.engine }
+    let translationModels = DictationTranslationModels()
     /// The completion query or composed reply in flight (`QuerySlot`).
     var queries = QuerySlot() { didSet { updateScrollMonitoring(canStop: false) } }
 
@@ -170,6 +171,7 @@ final class SuggestionController {
         }
         dictationController.invalidate()
         dismiss()
+        translationModels.reset()
         engine.releaseModelNow()
     }
 
@@ -194,6 +196,7 @@ final class SuggestionController {
 
     func shutdown() {
         dictationController.invalidate()
+        translationModels.reset()
         engine.shutdown()
     }
 

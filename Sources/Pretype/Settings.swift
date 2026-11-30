@@ -761,6 +761,10 @@ enum Settings {
     /// the system's.
     @Pref("dictationPolish", true) static var dictationPolish: Bool
     @Pref("dictationTranslateToEnglish", false) static var dictationTranslateToEnglish: Bool
+    /// Empty follows the text engine; an explicit pick affects only finished dictation.
+    @Pref("dictationTranslationModel", "") static var dictationTranslationModel: String
+    @Pref("dictationTranslationAPIModel", "") static var dictationTranslationAPIModel: String
+    static let translationAPIID = "translation.configured-api"
 
     /// Voice command mode: dictating while text is selected speaks an
     /// INSTRUCTION for that selection ("make it shorter", "translate to

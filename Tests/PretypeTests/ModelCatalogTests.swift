@@ -2,6 +2,15 @@ import XCTest
 @testable import Pretype
 
 final class ModelCatalogTests: XCTestCase {
+    func testTranslationChoicesNameTheChatWeightsOnceInCatalogOrder() {
+        XCTAssertEqual(ModelCatalog.translationModelIDs, [
+            "mlx-community/gemma-4-e4b-it-6bit", "mlx-community/gemma-4-e4b-it-4bit",
+            "mlx-community/gemma-4-e2b-it-4bit", "mlx-community/Qwen3.5-2B-4bit",
+            "mlx-community/Qwen2.5-0.5B-Instruct-4bit", "nikimori/Qwen3.5-2B-M40-6bit",
+            "nikimoriOne/Pretype-One", "prism-ml/Ternary-Bonsai-4B-mlx-2bit",
+        ])
+    }
+
     func testEveryGemmaInstructModelHasAnMTPDrafter() {
         for option in ModelCatalog.options where option.correctionModelID.contains("gemma-4") {
             XCTAssertNotNil(ModelCatalog.mtpDrafterID(for: option.correctionModelID), option.correctionModelID)

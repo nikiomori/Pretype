@@ -86,6 +86,87 @@ final class ModelResidencyTests: MLXTestCase {
         return directory
     }
 
+    func testTranslationLoadsOnlyChosenChatWeightsOnDemandWithoutDrafter() async throws {
+        try await inScratchHub {
+            let id = "mlx-community/gemma-4-e2b-it-4bit"
+            let repos = LockedValue<[String]>([])
+            let engine = MLXEngine(translationModelID: id, load: { repo, slot, _, _, _ in
+                repos.mutate { $0.append(repo) }
+                XCTAssertEqual(slot.id, id)
+                XCTAssertNil(slot.drafterID, "an explicit translator never fetches an assistant model")
+                return try tinyContainer()
+            }, shadersPresent: true)
+            defer { engine.shutdown() }
+            XCTAssertFalse(engine.residency.primaryLoadedOrLoading)
+            let cancelled = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return try await engine.translateToEnglish("Bonjour.")
+            }
+            do {
+                _ = try await cancelled.value
+                XCTFail("a cancelled translation started")
+            } catch is CancellationError {}
+            XCTAssertTrue(repos.get().isEmpty)
+            let lease = try XCTUnwrap(engine.residency.begin(.fix))
+            _ = try await lease.model()
+            XCTAssertEqual(repos.get(), [ModelCatalog.repo(for: id)])
+            XCTAssertNil(engine.residency.loadedRepos.sibling)
+            XCTAssertTrue(engine.hasResidentTranslationModel(id))
+            engine.residency.end(lease)
+            engine.releaseModelNow()
+            XCTAssertFalse(engine.hasResidentTranslationModel(id))
+        }
+    }
+
+    func testBorrowingTheMainFixModelNeverStartsALoad() async throws {
+        try await inScratchHub {
+            let base = "mlx-community/gemma-4-e2b-4bit"
+            let id = "mlx-community/gemma-4-e2b-it-4bit"
+            let tiny = TinyResidency(primaryID: base, loadPrimary: false)
+            let residency = tiny.residency
+            defer { residency.shutdown() }
+            XCTAssertNil(residency.beginResidentTranslation(id))
+            residency.end(try await tiny.use(.fix))
+            XCTAssertTrue(residency.hasResidentTranslationModel(id), "the loaded slim repack is the same weights")
+            XCTAssertFalse(residency.hasResidentTranslationModel(base))
+            XCTAssertNil(residency.beginResidentTranslation("mlx-community/gemma-4-e4b-it-4bit"))
+            let lease = try XCTUnwrap(residency.beginResidentTranslation(id))
+            residency.releaseNow()
+            XCTAssertNotNil(residency.loadedRepos.sibling, "a borrowed translation holds the existing weights")
+            residency.end(lease)
+            residency.releaseNow()
+            XCTAssertNil(residency.beginResidentTranslation(id), "release between the router check and acquisition")
+            XCTAssertEqual(tiny.loads.get(), 1)
+        }
+    }
+
+    func testCancellingTranslationRetiresItsPendingLoadWithoutCooldown() async throws {
+        try await inScratchHub {
+            let began = expectation(description: "translator loading")
+            let first = LockedValue(true)
+            let engine = MLXEngine(translationModelID: "nikimoriOne/Pretype-One", load: { _, _, _, _, _ in
+                if first.mutate({ value in defer { value = false }; return value }) {
+                    began.fulfill()
+                    try await Task.sleep(for: .seconds(2))
+                    XCTFail("cancelled take kept its sole pending load")
+                }
+                return try tinyContainer()
+            }, shadersPresent: true)
+            defer { engine.shutdown() }
+            let take = Task { try await engine.translateToEnglish("Bonjour.") }
+            await fulfillment(of: [began], timeout: 1)
+            take.cancel()
+            do {
+                _ = try await take.value
+                XCTFail("cancelled translation completed")
+            } catch is CancellationError {}
+            XCTAssertFalse(engine.residency.primaryLoadedOrLoading)
+            let retry = try XCTUnwrap(engine.residency.begin(.fix))
+            _ = try await retry.model()
+            engine.residency.end(retry)
+        }
+    }
+
     // No suggestion asks the completion model: it never loads and reads as
     // resting, not loading — and a fix still loads its own model on first use.
     func testWithoutCompletionsOnlyAFixLoadsAModel() async throws {

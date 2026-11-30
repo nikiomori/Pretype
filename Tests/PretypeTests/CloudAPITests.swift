@@ -347,6 +347,36 @@ final class CloudAPITests: XCTestCase {
         } catch {}
     }
 
+    @MainActor
+    func testTranslationOverrideDoesNotEnableTheTextAPIOrChangeItsModel() async throws {
+        let saved = (Settings.apiText, Settings.dictationTranslationModel, Settings.dictationTranslationAPIModel)
+        defer { (Settings.apiText, Settings.dictationTranslationModel, Settings.dictationTranslationAPIModel) = saved }
+        var api = APIConfig(provider: .custom, kind: .text, enabled: false)
+        api.baseURL = "https://llm.example.com/v1"
+        api.model = "general"
+        (Settings.apiText, Settings.dictationTranslationModel, Settings.dictationTranslationAPIModel)
+            = (api, Settings.translationAPIID, "translator")
+        let models = DictationTranslationModels()
+        let shared = FakeEngine()
+        shared.translation = "Shared engine translation"
+        StubProtocol.response = Self.answer("Good morning.")
+        let english = try await models.translate("Доброе утро.", sharing: shared)
+        XCTAssertEqual(english, "Good morning.")
+        XCTAssertEqual(sentJSON["model"] as? String, "translator")
+        XCTAssertEqual(Settings.apiText, api)
+
+        Settings.dictationTranslationAPIModel = ""
+        _ = try await models.translate("Доброе утро.", sharing: shared)
+        XCTAssertEqual(sentJSON["model"] as? String, "general")
+        Settings.dictationTranslationModel = "unavailable-local-model"
+        let unavailable = try await models.translate("Доброе утро.", sharing: shared)
+        XCTAssertNil(unavailable, "Never send a failed local pick to the general text engine")
+        Settings.dictationTranslationModel = ""
+        let inherited = try await models.translate("Доброе утро.", sharing: shared)
+        XCTAssertEqual(inherited, shared.translation)
+        XCTAssertEqual(shared.shutdowns, 0)
+    }
+
     /// Built by the coordinator, a hosted engine starts on the saved length
     /// and persona — its own defaults are not the user's.
     @MainActor

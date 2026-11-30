@@ -18,6 +18,7 @@ private struct APIEndpointSection: View {
     let kind: APIKind
     @Binding var config: APIConfig
     let store: SettingsStore
+    @AppStorage("dictationTranslationModel") private var translationModel = Settings.dictationTranslationModel
     /// The field's text. The key itself lives in the Keychain and is written
     /// through on every edit; this only mirrors it.
     @State private var key = ""
@@ -45,9 +46,7 @@ private struct APIEndpointSection: View {
                               subtitle: Text("Transcribes dictation with this model."))
                 }
             }
-            // Off, the endpoint is five empty-looking fields nobody needs to
-            // read; they come with the switch.
-            if config.enabled {
+            if config.enabled || (kind == .text && translationModel == Settings.translationAPIID) {
                 Picker("Provider", selection: Binding(
                     get: { config.provider },
                     // A new provider brings its own URL and suggested model.
@@ -99,6 +98,9 @@ private struct APIEndpointSection: View {
     private func loadKey() { key = APIKeychain.key(for: config.provider) ?? "" }
 
     private var privacyNote: String {
+        if kind == .text, !config.enabled {
+            return String(localized: "Translation sends the transcript to the provider in Settings → API → Text, even when the text API switch is off.")
+        }
         if config.provider == "chatgpt" {
             // Words stands in for suggestions on a plan unless asked otherwise.
             guard Settings.planSuggestions else {

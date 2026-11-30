@@ -14,6 +14,9 @@ struct DictationTab: View {
     @AppStorage("dictationSilence") private var dictationSilence = Settings.dictationSilence
     @AppStorage("dictationPolish") private var dictationPolish = Settings.dictationPolish
     @AppStorage("dictationTranslateToEnglish") private var translateToEnglish = Settings.dictationTranslateToEnglish
+    @AppStorage("dictationTranslationModel") private var translationModel = Settings.dictationTranslationModel
+    @AppStorage("dictationTranslationAPIModel") private var translationAPIModel = Settings.dictationTranslationAPIModel
+    @State private var installedTranslationModels: [String] = []
     @AppStorage("dictationCommands") private var dictationCommands = Settings.dictationCommands
     @AppStorage("showAdvancedSettings") private var showAdvanced = false
 
@@ -195,7 +198,30 @@ struct DictationTab: View {
             }
             Toggle(isOn: $translateToEnglish) {
                 Text("Translate dictation to English")
-                Text("Uses your selected text model. A hosted model receives the transcript.")
+                if translationModel.isEmpty {
+                    Text("Uses your selected text model. A hosted model receives the transcript.")
+                }
+            }
+            Picker("Translation model", selection: $translationModel) {
+                Text("Current text model").tag("")
+                Text("Apple Intelligence — system model").tag(ModelCatalog.appleIntelligenceID)
+                Text("API").tag(Settings.translationAPIID)
+                ForEach(installedTranslationModels, id: \.self) { id in
+                    Text(verbatim: (id as NSString).lastPathComponent).tag(id)
+                }
+                if !translationModel.isEmpty, translationModel != ModelCatalog.appleIntelligenceID,
+                   translationModel != Settings.translationAPIID, !installedTranslationModels.contains(translationModel) {
+                    Text(verbatim: translationModel).tag(translationModel)
+                }
+            }
+            .onAppear { installedTranslationModels = ModelCatalog.translationModelIDs.filter { ModelStorage.localSnapshot(for: $0) != nil } }
+            if translationModel == Settings.translationAPIID {
+                if store.apiText.provider == "chatgpt" {
+                    LabeledContent("Model", value: store.apiText.model)
+                } else {
+                    TextField("API model override", text: $translationAPIModel, prompt: Text(verbatim: store.apiText.model))
+                }
+                Caption(String(localized: "Translation sends the transcript to the provider in Settings → API → Text, even when the text API switch is off."))
             }
             if [.fallback, .parakeet].contains(store.dictationSupport),
                Parakeet.isOffered(dictating: Settings.resolvedDictationLocale, interface: AppLanguage.running,

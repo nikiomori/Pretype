@@ -231,6 +231,7 @@ final class SettingsStore {
     func apiKeyChanged(provider: String) {
         apiKeyRevision += 1
         if apiText.provider == provider {
+            controller?.translationModels.apiKeyChanged()
             apiTests[.text] = nil
             if apiText.enabled { rebuildAfterTyping() }
         }

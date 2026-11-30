@@ -112,39 +112,46 @@ final class MLXEngine: CompletionEngine {
     /// blueprints and tokenizers carry over (see `EngineCoordinator.rebuild`).
     /// `load` and `shadersPresent` are seams for tests: a tiny model's
     /// loader, and whether MLX's Metal shaders are here.
-    init(modelID: String, after previous: MLXEngine? = nil,
-         load: @escaping ModelResidency.Loader = ModelResidency.loadFromDisk,
-         shadersPresent: Bool = MLXEngine.metalShadersPresent) {
-        let baseOption = ModelCatalog.option(for: modelID)
-        let config = CompletionConfig.resolved()
-        self.style = config.style
-        self.lengthBox = LockedValue(config.length)
-        self.instructionsBox = LockedValue(config.instructions)
+    convenience init(modelID: String, after previous: MLXEngine? = nil,
+                     load: @escaping ModelResidency.Loader = ModelResidency.loadFromDisk,
+                     shadersPresent: Bool = MLXEngine.metalShadersPresent) {
         let env = ProcessInfo.processInfo.environment
-        gateModelID = modelID
-        gateBox = LockedValue(Self.gate(for: modelID))
-        self.silentScripts = ModelCatalog.silentScripts(for: modelID)
-        self.alwaysOnGateTau = ModelCatalog.alwaysOnGateTau(for: modelID)
-        self.trimLogProbThreshold = env["PRETYPE_TRIM_LOGPROB"].map { Float($0) } ?? -1.5
+        let config = CompletionConfig.resolved()
+        let primaryID = config.style == .instruct
+            ? env["PRETYPE_INSTRUCT_MODEL"] ?? ModelCatalog.option(for: modelID)?.correctionModelID ?? modelID
+            : modelID
+        self.init(primaryID: primaryID, gateModelID: modelID, config: config, after: previous,
+                  load: load, shadersPresent: shadersPresent)
+    }
 
-        // Instruct style runs completion *and* correction on the instruct
-        // sibling, so load that as the primary model (no second model in RAM).
-        // PRETYPE_INSTRUCT_MODEL overrides the sibling so the harness can A/B
-        // instruct at a fairer quant (the catalog only maps to `…-it-4bit`).
-        let primaryID: String
-        switch config.style {
-        case .base:
-            primaryID = modelID
-        case .instruct:
-            primaryID = ProcessInfo.processInfo.environment["PRETYPE_INSTRUCT_MODEL"]
-                ?? baseOption?.correctionModelID ?? modelID
-        }
+    /// A lazy translator on exactly the chosen chat weights. No completion
+    /// settings (including the harness's instruct override) select its model.
+    convenience init(translationModelID: String) {
+        self.init(translationModelID: translationModelID, load: ModelResidency.loadInstalledTranslation,
+                  shadersPresent: Self.metalShadersPresent)
+    }
+
+    convenience init(translationModelID: String, load: @escaping ModelResidency.Loader, shadersPresent: Bool) {
+        self.init(primaryID: translationModelID, gateModelID: translationModelID, config: nil, after: nil,
+                  load: load, shadersPresent: shadersPresent)
+    }
+
+    private init(primaryID: String, gateModelID: String, config: CompletionConfig?, after previous: MLXEngine?,
+                 load: @escaping ModelResidency.Loader, shadersPresent: Bool) {
+        self.style = config?.style ?? .instruct
+        lengthBox = LockedValue(config?.length ?? .short)
+        instructionsBox = LockedValue(config?.instructions ?? "")
+        self.gateModelID = gateModelID
+        gateBox = LockedValue(Self.gate(for: gateModelID))
+        silentScripts = ModelCatalog.silentScripts(for: gateModelID)
+        alwaysOnGateTau = ModelCatalog.alwaysOnGateTau(for: gateModelID)
+        trimLogProbThreshold = ProcessInfo.processInfo.environment["PRETYPE_TRIM_LOGPROB"].map { Float($0) } ?? -1.5
         self.modelID = primaryID
-        residency = ModelResidency(primaryID: primaryID, style: config.style, promptCache: promptCache,
+        residency = ModelResidency(primaryID: primaryID, style: config?.style, promptCache: promptCache,
                                    after: previous?.residency, load: load)
         // Once per engine, not per keystroke: the reason never changes while
         // it lives, and logged inline it filled the 400-entry ring.
-        if config.style == .instruct, !Self.isFIMCapable(primaryID) {
+        if config?.style == .instruct, !Self.isFIMCapable(primaryID) {
             DebugLog.shared.log("GATE", "fill-in-the-middle off — \(primaryID) is not E4B-class (unreliable here)")
         }
 
@@ -157,7 +164,7 @@ final class MLXEngine: CompletionEngine {
         // per-keystroke latency on E4B-8bit and E2B-4bit (16 MB starts to
         // show in p90). ~450 MB back for the rest of the Mac.
         Memory.cacheLimit = 64 * 1024 * 1024
-        residency.start(loadPrimary: Settings.completionsAskModel)
+        residency.start(loadPrimary: config != nil && Settings.completionsAskModel)
     }
 
     /// MLX needs its compiled Metal shaders at runtime: `default.metallib`,
@@ -602,10 +609,25 @@ final class MLXEngine: CompletionEngine {
     }
 
     func translateToEnglish(_ text: String) async throws -> String? {
+        try await translateToEnglish(text, lease: nil)
+    }
+
+    func hasResidentTranslationModel(_ id: String) -> Bool { residency.hasResidentTranslationModel(id) }
+
+    /// An explicit choice may reuse the main engine, but never start a
+    /// download or switch builds if it was released since the router checked.
+    func translateToEnglish(_ text: String, usingResidentModel id: String) async throws -> String? {
+        try Task.checkCancellation()
+        guard let lease = residency.beginResidentTranslation(id) else { return nil }
+        defer { residency.end(lease) }
+        return try await translateToEnglish(text, lease: lease)
+    }
+
+    private func translateToEnglish(_ text: String, lease: ModelResidency.Lease?) async throws -> String? {
         guard writesNewText else { return nil }
         return try await CorrectionGates.translateToEnglish(text) { chunk, maxTokens in
             try await self.chatGenerate("\(CorrectionGates.translationDirective)\n\nTranscript:\n\(chunk)",
-                                        maxTokens: maxTokens, logRaw: false, requireEOS: true)
+                                        maxTokens: maxTokens, logRaw: false, requireEOS: true, using: lease)
         }
     }
 
@@ -631,10 +653,12 @@ final class MLXEngine: CompletionEngine {
     /// than from the MTP drafter. Not voice rewrites: "translate this" copies
     /// nothing, and that path was never measured.
     private func chatGenerate(_ content: String, maxTokens: Int, copiesInput: Bool = false,
-                              logRaw: Bool = true, requireEOS: Bool = false) async throws -> String {
-        guard let lease = residency.begin(.fix) else { throw EngineNotReady() }
-        defer { residency.end(lease) }
-        let container = try await lease.model()
+                              logRaw: Bool = true, requireEOS: Bool = false,
+                              using held: ModelResidency.Lease? = nil) async throws -> String {
+        try Task.checkCancellation()
+        guard let lease = held ?? residency.begin(.fix) else { throw EngineNotReady() }
+        defer { if held == nil { residency.end(lease) } }
+        let container = try await residency.chatModel(for: lease)
         // Its folder's adapter did not go on: the bare model through the chat
         // template is no fix and no reply.
         guard let adapter = lease.adapter(of: container) else { throw EngineNotReady() }

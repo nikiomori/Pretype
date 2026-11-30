@@ -34,6 +34,23 @@ final class ModelLoadingTests: MLXTestCase {
         }
     }
 
+    func testInstalledOnlyTranslationDeclinesIncompleteSnapshotWithoutDownloading() async throws {
+        try await inScratchHub {
+            let repo = "test/translator"
+            let directory = try snapshot(of: repo)
+            try Data("{}".utf8).write(to: directory.appendingPathComponent("model.safetensors"))
+            let downloadTarget = directory.appendingPathComponent("unexpected-download")
+            do {
+                _ = try await MLXEngine.loadModel(repo: repo, vlm: false, tokenizers: TokenizerCache(),
+                                                  blueprints: MLXEngine.Blueprints([:]), requiresLocalSnapshot: true,
+                                                  downloader: CopyDownload(from: directory.appendingPathComponent("model.safetensors"),
+                                                                           to: downloadTarget), progressHandler: { _ in })
+                XCTFail("incomplete weights are not an installed translator")
+            } catch is EngineNotReady {}
+            XCTAssertFalse(FileManager.default.fileExists(atPath: downloadTarget.path))
+        }
+    }
+
     // The load order as a rule: a blueprint only when drawn from this
     // snapshot for the same build — a VLM blueprint rebuilt as a plain model
     // or the reverse mismatched every placeholder — the table served from

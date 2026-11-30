@@ -302,7 +302,7 @@ extension SuggestionController: DictationHost {
     }
 
     func translateDictationToEnglish(_ text: String) async throws -> String? {
-        try await engine.translateToEnglish(text)
+        try await translationModels.translate(text, sharing: engine)
     }
 
     func tidyDictation(_ text: String) async -> String? {
