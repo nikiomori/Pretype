@@ -178,7 +178,9 @@ extension DictationController {
         generation += 1
         let gen = generation
         phase = .preparing
-        if Settings.dictationPolish || commandSelection != nil { owner.prewarmTidy() }
+        if Settings.dictationPolish || Settings.dictationTranslateToEnglish || commandSelection != nil {
+            owner.prewarmTidy()
+        }
         render()
         armPreparingWatch()
         owner.report("listening…")

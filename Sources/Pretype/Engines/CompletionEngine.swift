@@ -440,6 +440,10 @@ protocol CompletionEngine: AnyObject {
     /// instruction is speech, so engines keep it (and the text) out of the log.
     func rewrite(selection: String, instruction: String) async throws -> String?
 
+    /// Translates the whole dictated text with the selected text engine. An
+    /// already-English transcript may come back unchanged. Never log its words.
+    func translateToEnglish(_ text: String) async throws -> String?
+
     /// Live update of the user-tunable completion knobs (length, persona).
     /// Style/model changes rebuild the engine instead; these don't.
     func updateCompletion(length: CompletionLength, instructions: String)
@@ -473,6 +477,7 @@ extension CompletionEngine {
     var writesNewText: Bool { true }
     var usesClipboard: Bool { true }
     func prewarmCorrection() {}
+    func translateToEnglish(_ text: String) async throws -> String? { nil }
 
     /// The ⌥⇥ spelling: text the user typed, logged as the debug export
     /// already says it is.

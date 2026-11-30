@@ -601,6 +601,14 @@ final class MLXEngine: CompletionEngine {
         }
     }
 
+    func translateToEnglish(_ text: String) async throws -> String? {
+        guard writesNewText else { return nil }
+        return try await CorrectionGates.translateToEnglish(text) { chunk, maxTokens in
+            try await self.chatGenerate("\(CorrectionGates.translationDirective)\n\nTranscript:\n\(chunk)",
+                                        maxTokens: maxTokens, logRaw: false, requireEOS: true)
+        }
+    }
+
     // MARK: - Reply
 
     /// Writes the user's next message from the conversation on screen, through
@@ -623,7 +631,7 @@ final class MLXEngine: CompletionEngine {
     /// than from the MTP drafter. Not voice rewrites: "translate this" copies
     /// nothing, and that path was never measured.
     private func chatGenerate(_ content: String, maxTokens: Int, copiesInput: Bool = false,
-                              logRaw: Bool = true) async throws -> String {
+                              logRaw: Bool = true, requireEOS: Bool = false) async throws -> String {
         guard let lease = residency.begin(.fix) else { throw EngineNotReady() }
         defer { residency.end(lease) }
         let container = try await lease.model()
@@ -643,7 +651,8 @@ final class MLXEngine: CompletionEngine {
             drafter: lease.drafter,
             lookup: copiesInput,
             adapter: (adapter.layers, on: true),
-            logRaw: logRaw
+            logRaw: logRaw,
+            requireEOS: requireEOS
         )
     }
 

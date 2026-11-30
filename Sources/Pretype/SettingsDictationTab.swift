@@ -13,6 +13,7 @@ struct DictationTab: View {
     /// Silence budget for a hands-free capture, in seconds; 0 is off.
     @AppStorage("dictationSilence") private var dictationSilence = Settings.dictationSilence
     @AppStorage("dictationPolish") private var dictationPolish = Settings.dictationPolish
+    @AppStorage("dictationTranslateToEnglish") private var translateToEnglish = Settings.dictationTranslateToEnglish
     @AppStorage("dictationCommands") private var dictationCommands = Settings.dictationCommands
     @AppStorage("showAdvancedSettings") private var showAdvanced = false
 
@@ -192,6 +193,10 @@ struct DictationTab: View {
             if store.dictationSupport == .unsupported {
                 Caption(String(localized: "⚠︎ macOS can't dictate \(store.dictationLanguageName). Pick another language."))
             }
+            Toggle(isOn: $translateToEnglish) {
+                Text("Translate dictation to English")
+                Text("Uses your selected text model. A hosted model receives the transcript.")
+            }
             if [.fallback, .parakeet].contains(store.dictationSupport),
                Parakeet.isOffered(dictating: Settings.resolvedDictationLocale, interface: AppLanguage.running,
                                   isOn: store.dictationParakeet) {
@@ -258,6 +263,7 @@ struct DictationTab: View {
                 Text("Fixes capitalization, punctuation and mishearings.")
             }
             .help("The same minimal-edit fix \(store.hotkeyStyle.correctionLabel) uses; a result that rephrases is rejected. Costs one short generation before the text lands. Where the fix needs a separate model, its first use downloads it.")
+            .disabled(translateToEnglish)
             Toggle(isOn: commandsBlocked ? .constant(false) : $dictationCommands) {
                 Text("Voice commands on selected text")
                 if !store.writesNewText {

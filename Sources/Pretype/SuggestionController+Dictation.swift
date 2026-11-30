@@ -284,6 +284,9 @@ extension SuggestionController: DictationHost {
             parkDictation(text, why: "transcription failed",
                           notice: String(localized: "transcription failed — the preview is copied, ⌘V to paste",
                                          comment: "Dictation notice at the caret: the speech model or server failed on the final pass, so the live preview text was copied to the clipboard instead of typed."))
+        case .translationFailed:
+            parkDictation(text, why: "translation failed",
+                          notice: String(localized: "translation failed — original dictation copied, ⌘V to paste"))
         }
     }
 
@@ -296,6 +299,10 @@ extension SuggestionController: DictationHost {
     func prewarmTidy() {
         // Fetched only: a download is the tidy-up's own call (see below).
         if engine.isCorrectionReady { engine.prewarmCorrection() }
+    }
+
+    func translateDictationToEnglish(_ text: String) async throws -> String? {
+        try await engine.translateToEnglish(text)
     }
 
     func tidyDictation(_ text: String) async -> String? {

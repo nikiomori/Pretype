@@ -113,6 +113,7 @@ private final class MockDictationHost: DictationHost {
     private(set) var hideCount = 0
     private(set) var prepares = 0
     var tidy: ((String) -> String?)?
+    var translate: ((String) -> String?)?
     /// Set: the tidy-up waits for it — never opened, a model that never answers.
     var tidyGate: Gate?
 
@@ -145,6 +146,9 @@ private final class MockDictationHost: DictationHost {
     func applyVoiceCommand(_ instruction: String, to selection: String) {
         commands.append((instruction, selection))
     }
+    func translateDictationToEnglish(_ text: String) async throws -> String? {
+        translate?(text)
+    }
     func tidyDictation(_ text: String) async -> String? {
         await tidyGate?.wait()
         return tidy?(text)
@@ -161,6 +165,7 @@ final class DictationControllerTests: XCTestCase {
     private var savedDictation = false
     private var savedGesture = DictationGesture.option
     private var savedPolish = false
+    private var savedTranslate = false
     private var savedLatch = DictationLatch.off
     private var savedSilence: TimeInterval = 0
 
@@ -170,12 +175,14 @@ final class DictationControllerTests: XCTestCase {
         savedDictation = Settings.dictationEnabled
         savedGesture = Settings.dictationGesture
         savedPolish = Settings.dictationPolish
+        savedTranslate = Settings.dictationTranslateToEnglish
         savedLatch = Settings.dictationLatch
         savedSilence = Settings.dictationSilence
         Settings.enabled = true
         Settings.dictationEnabled = true
         Settings.dictationGesture = .option
         Settings.dictationPolish = false
+        Settings.dictationTranslateToEnglish = false
         Settings.dictationCommands = false
         Settings.dictationLatch = .controlOptionD
         // Off unless a test asks for it: the silence clock is wall time unless
@@ -189,6 +196,7 @@ final class DictationControllerTests: XCTestCase {
         Settings.dictationEnabled = savedDictation
         Settings.dictationGesture = savedGesture
         Settings.dictationPolish = savedPolish
+        Settings.dictationTranslateToEnglish = savedTranslate
         Settings.dictationLatch = savedLatch
         Settings.dictationSilence = savedSilence
         super.tearDown()
@@ -853,6 +861,31 @@ final class DictationControllerTests: XCTestCase {
                        "a slow tidy-up must not hold the sentence hostage")
     }
 
+    func testEnglishOutputTranslatesTheFinalTranscriptInsteadOfTidyingIt() async {
+        Settings.dictationTranslateToEnglish = true
+        Settings.dictationPolish = true
+        let rig = makeRig { $0.transcript = "Пришли письмо завтра." }
+        rig.host.translate = { $0 == "Пришли письмо завтра." ? "Send the letter\ntomorrow." : nil }
+        rig.host.tidy = { _ in "wrong path" }
+        await startCapture(rig)
+        await hear("Пришли", in: rig)
+        release(rig.controller)
+        await pump(until: { rig.controller.phase == .idle })
+        XCTAssertEqual(rig.host.inserted, ["Send the letter tomorrow."])
+    }
+
+    func testUnavailableTranslationRescuesOriginalWithoutInsertingIt() async {
+        Settings.dictationTranslateToEnglish = true
+        let rig = makeRig { $0.transcript = "Доброе утро." }
+        await startCapture(rig)
+        await hear("Доброе", in: rig)
+        release(rig.controller)
+        await pump(until: { rig.controller.phase == .idle })
+        XCTAssertTrue(rig.host.inserted.isEmpty)
+        XCTAssertEqual(rig.host.rescued, ["Доброе утро."])
+        XCTAssertEqual(rig.host.rescueReasons, [.translationFailed])
+    }
+
     func testPolishAppliesWithinBudget() async {
         Settings.dictationPolish = true
         let rig = makeRig()
@@ -1474,6 +1507,7 @@ final class DictationControllerTests: XCTestCase {
     func testVoiceCommandOverASelectionIsAnInstructionNotText() async {
         Settings.dictationCommands = true
         Settings.dictationPolish = true
+        Settings.dictationTranslateToEnglish = true
         defer { Settings.dictationCommands = false; Settings.dictationPolish = false }
         let rig = makeRig()
         rig.host.anchor?.selectedText = "the draft paragraph"

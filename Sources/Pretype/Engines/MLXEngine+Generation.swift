@@ -550,6 +550,9 @@ extension MLXEngine {
         /// text the user typed. Lengths still go out — the diagnostic value of
         /// this line is the timing, not the words.
         logRaw: Bool = true,
+        /// A translation can span lines; only the end of the model's turn
+        /// finishes it. Never surface a fragment cut by the token budget.
+        requireEOS: Bool = false,
         onPartial: (@Sendable (String) -> Void)? = nil
     ) async throws -> String {
         // Annotate the param: under `-enable-testing` (swift test) overload
@@ -771,7 +774,7 @@ extension MLXEngine {
                        h > trimEntropy { break }
                 }
                 if gateOpen { onPartial?(text) }
-                if text.contains("\n") { break }
+                if !requireEOS, text.contains("\n") { break }
                 // The output gate keeps one sentence; decoding past it is waste.
                 if longForm, text.drop(while: \.isWhitespace).contains(#/.[.!?…] /#) { break }
                 if !speculative {
@@ -779,6 +782,7 @@ extension MLXEngine {
                     current = next
                 }
             }
+            if requireEOS, generated.last.map(eosIDs.contains) != true { return "" }
             if longForm, budgetStop { text = droppingCutWord(text) }
             let decodeSeconds = Date().timeIntervalSince(decodeStart)
             let prefillSeconds = decodeStart.timeIntervalSince(prefillStart)
