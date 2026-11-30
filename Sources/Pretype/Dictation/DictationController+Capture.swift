@@ -178,7 +178,10 @@ extension DictationController {
         generation += 1
         let gen = generation
         phase = .preparing
-        if Settings.dictationPolish || Settings.dictationTranslateToEnglish || commandSelection != nil {
+        // A dedicated translator doesn't use the general fix model. Voice
+        // commands still do, even when ordinary dictation is translated.
+        let warmsShared = Settings.dictationTranslateToEnglish ? Settings.dictationTranslationModel.isEmpty : Settings.dictationPolish
+        if warmsShared || commandSelection != nil {
             owner.prewarmTidy()
         }
         render()

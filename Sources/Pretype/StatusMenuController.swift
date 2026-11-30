@@ -14,6 +14,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private var enabledItem: NSMenuItem!
     private var batteryItem: NSMenuItem!
     private var appBlacklistItem: NSMenuItem!
+    private var dictationTranslationItem: NSMenuItem!
     private var dictationSendItem: NSMenuItem!
     private var recentDictationsItem: NSMenuItem!
     private var screenTextItem: NSMenuItem!
@@ -155,6 +156,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         // Title filled in menuNeedsUpdate — it names the app the user was last
         // typing in, which isn't known until the menu opens.
         appBlacklistItem = item("", #selector(toggleFrontmostAppBlacklist))
+        dictationTranslationItem = item(String(localized: "Translate dictation to English"),
+                                       #selector(toggleDictationTranslation), symbol: "globe")
+        dictationTranslationItem.toolTip = String(localized: "Uses your selected text model. A hosted model receives the transcript.")
         // Same naming; shown only while dictation is on.
         dictationSendItem = item("", #selector(toggleDictationSend), symbol: "return")
         // Filled in menuNeedsUpdate; shown once something was dictated.
@@ -305,6 +309,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         settingsItem.action = suggestionController == nil ? nil : #selector(openSettings)
         settingsItem.toolTip = suggestionController == nil ? String(localized: "Available once Accessibility is granted.") : nil
         refreshAppBlacklistItem()
+        dictationTranslationItem.isHidden = !Settings.dictationEnabled
+        dictationTranslationItem.state = Settings.dictationTranslateToEnglish ? .on : .off
         refreshDictationSendItem()
         refreshRecentDictationsItem()
         refreshLanguageHintItem()
@@ -626,6 +632,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         SuggestionController.copyTranscript(text, to: .general)
     }
 
+    @objc private func toggleDictationTranslation() {
+        Settings.dictationTranslateToEnglish.toggle()
+    }
+
     @objc private func toggleDictationSend() {
         guard let context = suggestionController?.typingContext else { return }
         AppPolicy.toggleDictationSend(context)
@@ -797,6 +807,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func unloadModel() {
+        suggestionController?.translationModels.reset()
         suggestionController?.engine.releaseModelNow()
     }
 

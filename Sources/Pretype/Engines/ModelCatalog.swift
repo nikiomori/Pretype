@@ -160,6 +160,16 @@ enum ModelCatalog {
         // same 2.2 GB (EN/RU 23 vs 28, macro 11 vs 13, p50 59 vs 49 ms).
     ]
 
+    /// Dictation chooses chat weights, not a completion family. Several
+    /// families share a sibling; show it once, in catalog order.
+    static let translationModelIDs: [String] = {
+        var seen: Set<String> = []
+        return options.compactMap { option in
+            let id = option.correctionModelID
+            return writesNewText(option.id) && writesNewText(id) && seen.insert(id).inserted ? id : nil
+        }
+    }()
+
     /// Physical memory of this Mac, GiB — the axis the out-of-the-box model
     /// is sized on.
     static let machineRamGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824

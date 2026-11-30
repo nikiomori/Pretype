@@ -130,6 +130,8 @@ final class FakeEngine: CompletionEngine {
     private(set) var shutdowns = 0
     func shutdown() { shutdowns += 1 }
     var reply: String?
+    var translation: String?
+    func translateToEnglish(_ text: String) async throws -> String? { translation }
     /// While set, `reply` waits at it.
     var replyGate: HeldCall?
     /// The fix model is on disk (`isCorrectionReady`).

@@ -56,15 +56,16 @@ final class ModelResidency {
     /// The completion model, and the base style's fix sibling — loaded
     /// lazily on first ⌥⇥, idling on its own clock. `fixSlot` decides which
     /// of the two fixes and replies run on.
-    private let primary: Slot
-    private let sibling: Slot
+    private let slots: [Slot]
+    private var primary: Slot { slots[0] }
+    private var sibling: Slot? { slots.count == 2 ? slots[1] : nil }
     /// Loads running in this process, retired engines' included: `shutdown`
     /// cancels a load, but a warm-up mid-generate runs to its end, and MLX's
     /// static teardown at exit crashes under it. Tests wait for 0 after each
     /// case (`MLXTestCase`).
     static let runningLoads = LockedValue(0)
-    /// Fixed for the engine's life: switching style rebuilds it.
-    private let style: CompletionStyle
+    /// nil for a dedicated translator: one installed model, no sibling or drafter.
+    private let style: CompletionStyle?
 
     /// A model this loads, serves and lets go. The primary and the fix
     /// sibling go through the same code — `startLoad`, `begin`/`end`,
@@ -132,7 +133,7 @@ final class ModelResidency {
     private static let loadRetryCooldown: TimeInterval = 30
     /// The slots no load is running on: a download holds up its own slot,
     /// not the model resident in the other. Under `modelLock`.
-    private var settled: [Slot] { [primary, sibling].filter { !isLoading($0) } }
+    private var settled: [Slot] { slots.filter { !isLoading($0) } }
     /// Requests running on a model; the full idle/pressure unload waits for 0.
     /// One still waiting for its slot's load runs on nothing yet. Under
     /// `modelLock`, like `lastActivity`.
@@ -183,13 +184,21 @@ final class ModelResidency {
         return loaded
     }
 
+    static let loadInstalledTranslation: Loader = { repo, _, blueprints, tokenizers, progress in
+        let loaded = try await MLXEngine.loadModel(repo: repo, vlm: false, tokenizers: tokenizers,
+                                                   blueprints: blueprints, requiresLocalSnapshot: true,
+                                                   progressHandler: progress).container
+        await HostPLE.install(in: loaded, repo: repo)
+        return loaded
+    }
+
     /// `previous`: the residency of the engine this one replaces, already
     /// shut down — its blueprints and tokenizers carry over for the models
     /// the two share (see `EngineCoordinator.rebuild`). Loads nothing until
     /// `start`.
     /// `load`, `tokenizers` (the cache a first residency starts from), `clock`
     /// and `fetch` are seams for tests.
-    init(primaryID: String, style: CompletionStyle, promptCache: MLXEngine.PromptCache, after previous: ModelResidency?,
+    init(primaryID: String, style: CompletionStyle?, promptCache: MLXEngine.PromptCache, after previous: ModelResidency?,
          load: @escaping Loader = ModelResidency.loadFromDisk, tokenizers cache: TokenizerCache = TokenizerCache(),
          clock: @escaping @Sendable () -> Date = Date.init,
          fetch: @escaping Fetch = ModelStorage.quietFetch) {
@@ -197,23 +206,29 @@ final class ModelResidency {
         tokenizers = previous?.tokenizers ?? cache
         self.clock = clock
         (self.style, self.promptCache, self.load, self.fetch) = (style, promptCache, load, fetch)
-        let correctionID = ModelCatalog.option(for: primaryID)?.correctionModelID ?? ModelCatalog.options[0].correctionModelID
-        primary = Slot(id: primaryID, drafterID: style == .instruct ? ModelCatalog.mtpDrafterID(for: primaryID) : nil,
-                       retryCooldown: Self.loadRetryCooldown)
-        sibling = Slot(id: correctionID, drafterID: ModelCatalog.mtpDrafterID(for: correctionID), retryCooldown: 0)
-        (primary.lastUse, sibling.lastUse) = (clock(), clock())
+        let primary = Slot(id: primaryID, drafterID: style == .instruct ? ModelCatalog.mtpDrafterID(for: primaryID) : nil,
+                           retryCooldown: Self.loadRetryCooldown)
+        if style != nil {
+            let id = ModelCatalog.option(for: primaryID)?.correctionModelID ?? ModelCatalog.options[0].correctionModelID
+            slots = [primary, Slot(id: id, drafterID: ModelCatalog.mtpDrafterID(for: id), retryCooldown: 0)]
+        } else {
+            slots = [primary]
+        }
         let retiring = previous?.calledOff ?? []
-        (primary.calledOff, sibling.calledOff) = (retiring, retiring)
+        for slot in slots {
+            slot.lastUse = clock()
+            slot.calledOff = retiring
+        }
         // Models shared with the replaced engine reload without the build
         // leak or a tokenizer parse; the rest go.
-        let repos: Set<String> = [ModelCatalog.repo(for: primaryID), ModelCatalog.repo(for: correctionID)]
+        let repos = Set(slots.map { ModelCatalog.repo(for: $0.id) })
         blueprints.mutate { kept in kept = kept.filter { repos.contains($0.key) } }
         keepTokenizers(of: repos)
     }
 
     /// The loads called off here, for the residency that replaces this one.
     private var calledOff: [Task<ModelContainer, Error>] {
-        modelLock.withLock { primary.calledOff + sibling.calledOff }
+        modelLock.withLock { slots.flatMap(\.calledOff) }
     }
 
     /// Drops every cached tokenizer but those in `repos`' folders.
@@ -246,7 +261,7 @@ final class ModelResidency {
     var isLoading: Bool { modelLock.withLock { loading } }
 
     /// `isLoading`, under `modelLock`.
-    private var loading: Bool { isLoading(primary) || isLoading(sibling) }
+    private var loading: Bool { slots.contains(where: isLoading) }
 
     /// `slot`'s own load is running, under `modelLock`. The primary:
     /// `.preparing` with a live task = loading or downloading; with no task =
@@ -279,6 +294,7 @@ final class ModelResidency {
     /// `live`. A load past its last cancellation point still lands: see below.
     private func startLoad(_ slot: Slot) -> Task<ModelContainer, Error> {
         let isPrimary = slot === primary
+        let warmPrimary = isPrimary && style != nil
         let (stateBox, correctionStatus, correctionFetched) = (self.stateBox, self.correctionStatus, self.correctionFetched)
         let (tokenizers, blueprints, load, clock, modelLock) = (self.tokenizers, self.blueprints, self.load, self.clock, self.modelLock)
         let status: @Sendable (String) -> Void = { isPrimary ? stateBox.set(.preparing($0)) : correctionStatus.set($0) }
@@ -323,7 +339,7 @@ final class ModelResidency {
                 // the user waited for unloads within a minute of "ready".
                 var landed = live { (slot.lastFailure, slot.lastUse) = (nil, clock()) }
                 if landed, isPrimary {
-                    await Self.warmUp(loaded) { text in _ = live { status(text) } }
+                    if warmPrimary { await Self.warmUp(loaded) { text in _ = live { status(text) } } }
                     landed = live { stateBox.set(.ready) }
                 } else if landed {
                     landed = live { correctionStatus.set(nil) }
@@ -420,9 +436,32 @@ final class ModelResidency {
         modelLock.withLock {
             let slot = role == .completion ? primary : fixSlotUnderLock
             guard didInitLoad, let task = loadTask(slot) else { return nil }
-            slot.inFlight += 1
-            slot.lastUse = clock()
-            return Lease(task: task, slot: slot)
+            return hold(slot, task: task)
+        }
+    }
+
+    /// Under `modelLock`. A borrowed resident model gets the same protection
+    /// from idle/pressure release as the request that first loaded it.
+    private func hold(_ slot: Slot, task: Task<ModelContainer, Error>) -> Lease {
+        slot.inFlight += 1
+        slot.lastUse = clock()
+        return Lease(task: task, slot: slot)
+    }
+
+    /// A cancelled take may call off its own cold load, never the completion
+    /// engine's or one another take is waiting for. Retire it as a release,
+    /// not a failed load with a retry cooldown.
+    func chatModel(for lease: Lease) async throws -> ModelContainer {
+        guard style == nil else { return try await lease.model() }
+        return try await withTaskCancellationHandler {
+            try await lease.model()
+        } onCancel: {
+            self.modelLock.withLock {
+                let slot = lease.slot
+                guard slot.inFlight == 1, slot.task == lease.task, self.isLoading(slot) else { return }
+                self.letGo(slot, keep: false)
+                self.stateBox.set(.preparing(String(localized: "idle — model unloaded")))
+            }
         }
     }
 
@@ -442,6 +481,7 @@ final class ModelResidency {
     func prewarm(_ role: Role) {
         let onDisk = role == .completion || isCorrectionReady
         modelLock.withLock {
+            if style == nil, !onDisk { return }
             let slot = role == .completion ? primary : fixSlotUnderLock
             guard didInitLoad, role == .fix || slot.task == nil else { return }
             if !onDisk, slot.task == nil { return fetchFixModel(slot) }
@@ -487,7 +527,28 @@ final class ModelResidency {
     /// from the weights each slot holds (`Slot.repo`), not from what the
     /// disk would resolve now. Under `modelLock`.
     private var fixSlotUnderLock: Slot {
-        Self.fixesOnPrimary(style: style, primary: primary.repo(), sibling: sibling.repo()) ? primary : sibling
+        guard let style, let sibling else { return primary }
+        return Self.fixesOnPrimary(style: style, primary: primary.repo(), sibling: sibling.repo()) ? primary : sibling
+    }
+
+    /// Borrow only already-loaded chat weights. The slim pack and original
+    /// hold the same weights; previous completion-family builds need not.
+    private func residentTranslationSlot(_ id: String) -> Slot? {
+        let slot = fixSlotUnderLock
+        guard didInitLoad, !isLoading(slot), slot.adapter.get()?.missing == false, let repo = slot.loadedRepo,
+              repo == id || repo == ModelCatalog.slimRepos[id] else { return nil }
+        return slot
+    }
+
+    func hasResidentTranslationModel(_ id: String) -> Bool {
+        modelLock.withLock { residentTranslationSlot(id) != nil }
+    }
+
+    func beginResidentTranslation(_ id: String) -> Lease? {
+        modelLock.withLock {
+            guard let slot = residentTranslationSlot(id), let task = slot.task else { return nil }
+            return hold(slot, task: task)
+        }
     }
 
     /// Fixes and replies run on the primary when it is an instruct model, or
@@ -525,8 +586,8 @@ final class ModelResidency {
         let wasResident = primaryLoadedOrLoading
         blueprints.set([:])
         unload(reason: "memory pressure")
-        keepTokenizers(of: modelLock.withLock { [primary, sibling].filter { $0.task != nil }.compactMap(\.loadedRepo) })
-        return wasResident && !primaryLoadedOrLoading
+        keepTokenizers(of: modelLock.withLock { slots.compactMap(\.loadedRepo) })
+        return style != nil && wasResident && !primaryLoadedOrLoading
     }
 
     /// What a replacing residency inherits (see `init`), for tests.
@@ -534,7 +595,7 @@ final class ModelResidency {
 
     /// What each slot holds (`Slot.loadedRepo`), for tests.
     var loadedRepos: (primary: String?, sibling: String?) {
-        modelLock.withLock { (primary.loadedRepo, sibling.loadedRepo) }
+        modelLock.withLock { (primary.loadedRepo, sibling?.loadedRepo) }
     }
 
     /// Releases the resident models (weights + buffer cache) so an idle
@@ -544,7 +605,7 @@ final class ModelResidency {
     private func unload(reason: String, force: Bool = false) {
         modelLock.lock()
         let idleEnough = force || clock().timeIntervalSince(lastActivity) > 3
-        let slots = force ? [primary, sibling] : settled
+        let slots = force ? self.slots : settled
         // An idle-unloaded or failed primary (its task is nil either way)
         // still lets a fix model that loaded on its own (prewarmCorrection,
         // a base-style ⌥⇥) be freed.
@@ -578,7 +639,7 @@ final class ModelResidency {
     /// mid-request; the next fix, reply or dictation reloads it.
     private func unloadSibling(idleFor limit: TimeInterval) {
         let idle: TimeInterval? = modelLock.withLock {
-            guard style == .base, sibling.isIdle(for: limit, at: clock()), correctionStatus.get() == nil else { return nil }
+            guard style == .base, let sibling, sibling.isIdle(for: limit, at: clock()), correctionStatus.get() == nil else { return nil }
             letGo(sibling, keep: true)
             return clock().timeIntervalSince(sibling.lastUse)
         }
@@ -673,8 +734,7 @@ final class ModelResidency {
             // For the replacement (see `init`). Not mid-request: the husk
             // would be emptied under a running generation.
             let keep = inFlight == 0
-            letGo(primary, keep: keep)
-            letGo(sibling, keep: keep)
+            slots.forEach { letGo($0, keep: keep) }
         }
     }
 
