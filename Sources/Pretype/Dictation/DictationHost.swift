@@ -56,6 +56,8 @@ enum DictationRescue {
     case timedOut
     /// ...or failed outright: a model error, a local server that went away.
     case failed
+    /// The transcript is complete, but no English result is available.
+    case translationFailed
 }
 
 /// What `DictationController` needs from the app around it — a protocol, not
@@ -125,6 +127,7 @@ protocol DictationHost: AnyObject {
     /// The engine's minimal-edit fix over the transcript, or nil to keep it
     /// exactly as heard. May be slow — the caller owns the time budget.
     func tidyDictation(_ text: String) async -> String?
+    func translateDictationToEnglish(_ text: String) async throws -> String?
     /// A capture started whose transcript will go through `tidyDictation` or
     /// a voice command: load that model while the user speaks, so its reload
     /// isn't paid inside the tidy-up's time budget.

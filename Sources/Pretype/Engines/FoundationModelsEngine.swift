@@ -90,7 +90,7 @@ final class FoundationModelsEngine: CompletionEngine {
     /// predicting what the user types next, and no figure described it.
     /// In both SDKs' spelling: Xcode 26 (CI) has only
     /// `sampling:`, Xcode 27 renamed it `samplingMode:` and deprecated the old.
-    private static func greedyOptions(maxTokens: Int) -> GenerationOptions {
+    private static func greedyOptions(maxTokens: Int?) -> GenerationOptions {
         #if compiler(>=6.4)
         GenerationOptions(samplingMode: .greedy, maximumResponseTokens: maxTokens)
         #else
@@ -117,6 +117,16 @@ final class FoundationModelsEngine: CompletionEngine {
 
     func rewrite(selection: String, instruction: String) async throws -> String? {
         try await CorrectionGates.rewrite(selection, instruction: instruction, generate: try chat("voice command"))
+    }
+
+    func translateToEnglish(_ text: String) async throws -> String? {
+        guard case .ready = state else { return nil }
+        return try await CorrectionGates.translateToEnglish(text) { chunk, _ in
+            // No artificial response cutoff: a context-window failure should
+            // throw, not turn a clipped paragraph into a successful answer.
+            let session = LanguageModelSession(instructions: CorrectionGates.translationDirective)
+            return try await session.respond(to: chunk, options: Self.greedyOptions(maxTokens: nil)).content
+        }
     }
 
     /// One turn for fix, reply and voice commands. These are explicit requests:

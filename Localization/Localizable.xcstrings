@@ -61351,6 +61351,112 @@
         }
       }
     },
+    "Translate dictation to English" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Překládat diktovaný text do angličtiny"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oversæt diktat til engelsk"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diktat ins Englische übersetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traducir el dictado al inglés"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traduire la dictée en anglais"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traduci la dettatura in inglese"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声入力を英語に翻訳"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "받아쓰기를 영어로 번역"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictaat naar het Engels vertalen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tłumacz dyktowany tekst na angielski"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traduzir o ditado para o inglês"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tradu dictarea în engleză"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переводить диктовку на английский"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Översätt diktering till engelska"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dikteyi İngilizceye çevir"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перекладати диктування англійською"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将听写内容翻译成英语"
+          }
+        }
+      }
+    },
     "Turn On" : {
       "localizations" : {
         "cs" : {
@@ -64633,6 +64739,112 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用您的 ChatGPT 套餐额度以及您在 ChatGPT 设置中允许使用的积分。语音转写使用单独的服务提供商。"
+          }
+        }
+      }
+    },
+    "Uses your selected text model. A hosted model receives the transcript." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Použije vybraný textový model. Pokud běží u poskytovatele, odešle se mu přepis."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruger din valgte tekstmodel. En hosted model modtager transskriptionen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendet das gewählte Textmodell. Ein gehostetes Modell erhält das Transkript."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa el modelo de texto seleccionado. Si está alojado en un servidor, recibirá la transcripción."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilise le modèle de texte choisi. Un modèle hébergé reçoit la transcription."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa il modello di testo selezionato. Un modello ospitato su un server riceve la trascrizione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択したテキストモデルを使用します。ホスト型モデルには文字起こしが送信されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 텍스트 모델을 사용합니다. 호스팅 모델에는 받아쓴 텍스트가 전송됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gebruikt het gekozen tekstmodel. Een gehost model ontvangt het transcript."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używa wybranego modelu tekstowego. Model na serwerze otrzyma transkrypcję."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa o modelo de texto selecionado. Um modelo hospedado recebe a transcrição."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folosește modelul de text selectat. Un model găzduit pe un server primește transcrierea."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Используется выбранная текстовая модель. Если она работает на сервере, туда отправляется расшифровка."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Använder din valda textmodell. En modell som körs på en server får transkriptionen."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seçtiğiniz metin modelini kullanır. Sunucuda çalışan bir modele döküm gönderilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Використовується вибрана текстова модель. Якщо вона працює на сервері, туди надсилається розшифровка."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用所选的文本模型。如果使用托管模型，转写文本将发送给该模型。"
           }
         }
       }
@@ -80787,6 +80999,112 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "转录超时，预览内容已拷贝，按 ⌘V 粘贴"
+          }
+        }
+      }
+    },
+    "translation failed — original dictation copied, ⌘V to paste" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "překlad se nezdařil — původní přepis je ve schránce, vložte ho pomocí ⌘V"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "oversættelsen mislykkedes — den oprindelige diktat er kopieret, indsæt med ⌘V"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersetzung fehlgeschlagen — Originaldiktat kopiert, mit ⌘V einsetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no se pudo traducir — dictado original copiado, pega con ⌘V"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "échec de la traduction — dictée originale copiée, collez avec ⌘V"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "traduzione non riuscita — dettatura originale copiata, incolla con ⌘V"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳できませんでした。元の文字起こしをコピーしました。⌘Vでペーストできます"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "번역하지 못했습니다. 받아쓰기 원문을 복사했습니다. ⌘V로 붙여넣으세요"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vertalen mislukt — origineel dictaat gekopieerd, plak met ⌘V"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nie udało się przetłumaczyć — skopiowano oryginalny tekst, wklej go za pomocą ⌘V"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "falha na tradução — ditado original copiado, cole com ⌘V"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "traducerea a eșuat — dictarea originală a fost copiată, lipește cu ⌘V"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не удалось перевести — исходный текст скопирован, нажмите ⌘V для вставки"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "översättningen misslyckades — det ursprungliga diktatet har kopierats, klistra in med ⌘V"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "çeviri başarısız — özgün dikte kopyalandı, ⌘V ile yapıştırın"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не вдалося перекласти — початковий текст скопійовано, натисніть ⌘V, щоб вставити"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译失败，已复制听写原文，按 ⌘V 粘贴"
           }
         }
       }

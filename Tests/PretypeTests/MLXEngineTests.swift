@@ -771,12 +771,14 @@ final class MLXEngineTests: MLXTestCase {
 
     // The fix-trained model repeats what it reads: it runs no reply and no
     // voice rewrite, and the catalog books no reply figure for it.
-    func testTheFixTrainedModelWritesNothingNew() {
+    func testTheFixTrainedModelWritesNothingNew() async throws {
         let id = "nikimoriOne/EuroLLM-1.7B-Pretype-5bit"
         XCTAssertFalse(ModelCatalog.writesNewText(id))
         let engine = MLXEngine(modelID: id, load: { _, _, _, _, _ in try tinyContainer() }, shadersPresent: false)
         defer { engine.shutdown() }
         XCTAssertFalse(engine.writesNewText)
+        let translation = try await engine.translateToEnglish("bonjour")
+        XCTAssertNil(translation)
         XCTAssertTrue(ModelCatalog.writesNewText("nikimori/Qwen3.5-2B-M40-6bit"))
         XCTAssertNil(ModelMetrics.tasks[id]?.replyPct)
         XCTAssertEqual(ModelCatalog.option(for: id)?.correctionModelID, id)

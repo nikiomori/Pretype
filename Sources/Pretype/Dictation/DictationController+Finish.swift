@@ -95,7 +95,25 @@ extension DictationController {
                     return
                 }
                 var text = transcript
-                if Settings.dictationPolish, let polished = await self.polish(transcript) {
+                if Settings.dictationTranslateToEnglish {
+                    let translation = try? await Self.withDeadline(seconds: 60) { @MainActor in
+                        try await owner.translateDictationToEnglish(transcript)
+                    }
+                    guard self.generation == gen else { return }
+                    // Apply the same single-line invariant as to speech: a model's
+                    // paragraph break must not act like Return in a chat or terminal.
+                    guard let translation = translation.map(Self.clean), !translation.isEmpty else {
+                        // Never type the original here: in a send-after-dictation app
+                        // that would send a message in a language the user didn't choose.
+                        self.phase = .idle
+                        self.session = nil
+                        self.pendingBegin = nil
+                        self.remember(transcript)
+                        owner.rescueDictated(transcript, because: .translationFailed)
+                        return
+                    }
+                    text = translation
+                } else if Settings.dictationPolish, let polished = await self.polish(transcript) {
                     text = polished
                 }
                 guard self.generation == gen else {

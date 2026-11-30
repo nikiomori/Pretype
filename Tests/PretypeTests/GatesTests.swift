@@ -306,6 +306,7 @@ final class GatesTests: XCTestCase {
         let calls: [() async throws -> String?] = [
             { try await CorrectionGates.fix("teh", logTag: "TEST", generate: cancelling) },
             { try await CorrectionGates.rewrite("hi", instruction: "formal", generate: cancelling) },
+            { try await CorrectionGates.translateToEnglish("bonjour", generate: cancelling) },
             { try await CorrectionGates.reply(to: "A: hi", request: request, instructions: "", generate: cancelling) },
         ]
         for call in calls {
@@ -349,6 +350,39 @@ final class GatesTests: XCTestCase {
             XCTAssertEqual((error as? EngineNotReady)?.message, "over the limit")
         }
         XCTAssertEqual(asked.count, before, "never asked")
+    }
+
+    func testTranslationKeepsEnglishAndRejectsEmptyAnswers() async throws {
+        let english = "Could you send it?\nNo rush."
+        let same = try await CorrectionGates.translateToEnglish(english) { text, _ in text }
+        XCTAssertEqual(same, english)
+        let translated = try await CorrectionGates.translateToEnglish("Où est la gare ?") { _, _ in
+            " Where is the station? "
+        }
+        XCTAssertEqual(translated, "Where is the station?")
+        let blank = try await CorrectionGates.translateToEnglish(" \n") { _, _ in XCTFail("no transcript"); return nil }
+        XCTAssertNil(blank)
+        let declined = try await CorrectionGates.translateToEnglish("bonjour") { _, _ in " \n" }
+        XCTAssertNil(declined)
+    }
+
+    func testLongTranslationKeepsEveryChunkOrNone() async throws {
+        let first = String(repeating: "these words ", count: 64) + "end here."
+        let second = String(repeating: "more words ", count: 40) + "the end"
+        let text = first + "\n\n" + second
+        var chunks: [String] = []
+        let translated = try await CorrectionGates.translateToEnglish(text) { chunk, _ in
+            chunks.append(chunk)
+            return chunk
+        }
+        XCTAssertEqual(chunks, [first, second])
+        XCTAssertEqual(translated, text)
+        let partial = try await CorrectionGates.translateToEnglish(text) { chunk, _ in chunk == first ? "part one" : nil }
+        XCTAssertNil(partial)
+        let unbreakable = try await CorrectionGates.translateToEnglish(String(repeating: "a", count: 2001)) { _, _ in
+            XCTFail("do not cut a word"); return nil
+        }
+        XCTAssertNil(unbreakable)
     }
 
     // The reply chord: the reply prompt, a 200-token budget, the answer

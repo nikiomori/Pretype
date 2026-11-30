@@ -760,6 +760,7 @@ enum Settings {
     /// it is what makes this Pretype's dictation rather than a second copy of
     /// the system's.
     @Pref("dictationPolish", true) static var dictationPolish: Bool
+    @Pref("dictationTranslateToEnglish", false) static var dictationTranslateToEnglish: Bool
 
     /// Voice command mode: dictating while text is selected speaks an
     /// INSTRUCTION for that selection ("make it shorter", "translate to

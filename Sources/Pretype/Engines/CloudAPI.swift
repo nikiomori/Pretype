@@ -248,6 +248,7 @@ enum APIClient {
     /// Base URL + model pairs that answered 400 to `textExtras`.
     private static let plain = LockedValue<Set<String>>([])
     private static let thinkingHeadroom = 1024
+    private struct IncompleteAnswer: Error {}
 
     private static func chat(_ endpoint: APIEndpoint, system: String, user: String, maxTokens: Int,
                              extras: [String: Any], mustAnswer: Bool, timeout: TimeInterval) async throws -> String {
@@ -280,10 +281,14 @@ enum APIClient {
         switch endpoint.provider.wire {
         case .openAI:
             let choice = (json["choices"] as? [[String: Any]])?.first
+            if mustAnswer, let reason = choice?["finish_reason"] as? String,
+               reason == "length" || reason == "content_filter" { throw IncompleteAnswer() }
             return (choice?["message"] as? [String: Any])?["content"] as? String ?? ""
         case .anthropic:
             // A refusal is an empty answer — an abstain, never an error.
             guard json["stop_reason"] as? String != "refusal" else { return "" }
+            if mustAnswer, let reason = json["stop_reason"] as? String,
+               reason == "max_tokens" || reason == "model_context_window_exceeded" { throw IncompleteAnswer() }
             let blocks = json["content"] as? [[String: Any]] ?? []
             return blocks.filter { $0["type"] as? String == "text" }
                 .compactMap { $0["text"] as? String }.joined()
@@ -454,13 +459,17 @@ final class CloudEngine: CompletionEngine {
         try await CorrectionGates.rewrite(selection, instruction: instruction, generate: try chat())
     }
 
-    /// One system-less turn for fix, reply and rewrite. These are explicit
-    /// requests: when the API isn't set up this throws, saying why nothing ran.
-    private func chat() throws -> CorrectionGates.Generate {
+    func translateToEnglish(_ text: String) async throws -> String? {
+        try await CorrectionGates.translateToEnglish(text, generate: try chat(system: CorrectionGates.translationDirective))
+    }
+
+    /// One turn on the configured text transport. These are explicit requests:
+    /// when the API isn't set up this throws, saying why nothing ran.
+    private func chat(system: String = "") throws -> CorrectionGates.Generate {
         guard case .ready = stateBox.get(), let transport else {
             throw EngineNotReady(message: String(localized: "API isn't set up — see Settings → API"))
         }
-        return { try await transport.generate(system: "", user: $0, maxTokens: $1, timeout: 30, mustAnswer: true) }
+        return { try await transport.generate(system: system, user: $0, maxTokens: $1, timeout: 30, mustAnswer: true) }
     }
 
     /// The token budget can't cap a hosted model's length — a thinking model
